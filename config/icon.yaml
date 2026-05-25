@@ -1,0 +1,134 @@
+# Konfiguracja analizy punktowej ICON-EU-EPS
+# ============================================
+# Tutaj definiujesz: punkty, parametry, progi przekroczeń i statystyki.
+
+# Ścieżka do pliku NC z siatką icosahedralną ICON (względna do katalogu projektu)
+model: "icon-eu-eps"
+grid_file: "${PROJECT_ROOT}/tests/icon_grid_0037_R03B07_N02.nc"
+
+# Liczba sąsiadów siatki do uśredniania w punkcie (9 = sąsiedztwo 3×3)
+n_neighbors: 300
+
+# Percentyle ensembla do obliczenia (wartości 0–100)
+percentiles: [1, 5, 25, 50, 75, 95, 99]
+
+# ---------------------------------------------------------------------------
+# Ustawienia pobierania z DWD opendata (icon_fetch_latest)
+# ---------------------------------------------------------------------------
+dwd:
+  parent_path: "icon-eu-eps/grib/"   # ścieżka względna na serwerze DWD NWP
+  hours: ['00', '06', '12', '18']    # godziny inicjalizacji do sprawdzenia
+  save_dir: "${PROJECT_ROOT}/data/dwd/icon-eu-eps"  # domyślny katalog zapisu (nadpisywalny w wywołaniu)
+  min_files_per_hour: 25             # min. liczba plików = kompletny run
+
+# ---------------------------------------------------------------------------
+# Punkty analityczne
+# ---------------------------------------------------------------------------
+points:
+  - lat: 52.2297
+    lon: 21.0122
+    name: Warszawa
+  # Dodaj kolejne punkty według potrzeb, np.:
+  - lat: 51.0766438
+    lon: 23.1798969
+    name: Krasnystaw
+  - lat: 53.2580055
+    lon: 19.3652777
+    name: Brodnica
+# ---------------------------------------------------------------------------
+# Parametry GRIB i progi przekroczeń
+# ---------------------------------------------------------------------------
+# Klucz = nazwa folderu na serwerze DWD.
+# grib_shortname – GRIB shortName w pliku (jeśli różni się od klucza)
+# derived: true       – parametr obliczany, nie pobierany z DWD
+# derive_hourly: true  – suma narastająca → natężenie godzinowe (diff / dt * 3600)
+# derive_flux_avg: true – średnia narastająca → strumień godzinowy ((A·t2 − A·t1)/(t2−t1))
+#
+# thresholds: lista progów; każdy próg to:
+#   value     – wartość progowa (w jednostkach danego parametru)
+#   label     – sufiks nazwy kolumny wynikowej: prob_gt_<label> lub prob_lt_<label>
+#   direction – "above" (domyślnie) → P(X > value)
+#             - "below"             → P(X < value)
+# ---------------------------------------------------------------------------
+parameters:
+
+  t_2m:
+    # Temperatura 2 m; folder DWD: t_2m, GRIB shortName: 2t
+    grib_shortname: "2t"
+    thresholds:
+      - {value: 273.15, label: frost,     direction: below}  # P(T < 0 °C)
+      - {value: 298.15, label: warm25,    direction: above}  # P(T > 25 °C)
+      - {value: 303.15, label: hot30,     direction: above}  # P(T > 30 °C)
+      - {value: 308.15, label: extreme35, direction: above}  # P(T > 35 °C)
+
+  tot_prec:
+    # Całkowity opad akumulowany [mm]; folder DWD: tot_prec, GRIB shortName: tp
+    grib_shortname: "tp"
+    derive_hourly: true   # oblicz tp_hourly przez różnicowanie
+    thresholds: []
+
+  tp_hourly:
+    # Godzinowe natężenie opadu [mm/h] – pochodna z tot_prec, nie pobierane z DWD
+    derived: true
+    thresholds:
+      - {value:  0.01, label: light001}    # P(tp > 0.1 mm/h) – śladowy opad
+      - {value:  0.1, label: light01}    # P(tp > 0.1 mm/h) – śladowy opad
+      - {value:  1.0, label: mod1}       # P(tp > 1 mm/h)   – umiarkowany
+      - {value:  5.0, label: heavy5}     # P(tp > 5 mm/h)   – silny
+      - {value: 10.0, label: vheavy10}   # P(tp > 10 mm/h)  – bardzo silny
+
+  cape_ml:
+    # CAPE na poziomie mixed layer [J/kg] – wskaźnik burzowy
+    grib_shortname: "cape_ml"   # eccodes zwraca CAPE_ML → normalizowany do cape_ml
+    thresholds:
+      - {value:  100, label: weak100}    # P(CAPE > 100)  – słabe burze możliwe
+      - {value:  500, label: mod500}     # P(CAPE > 500)  – burze prawdopodobne
+      - {value: 1000, label: strong1000} # P(CAPE > 1000) – silne burze
+      - {value: 2500, label: ext2500}    # P(CAPE > 2500) – ekstremalne burze
+
+  aswdir_s:
+    # Bezpośrednie promieniowanie słoneczne – narastająca średnia od startu modelu [W/m²]
+    # derive_flux_avg: odwraca uśrednianie → godzinowy strumień W/m²
+    # derive_clearness: oblicza też % ETR (indeks klarowności)
+    grib_shortname: "aswdir_s"  # eccodes zwraca ASWDIR_S → normalizowany do aswdir_s
+    derive_flux_avg: true
+    derive_result: "aswdir_s_hourly"
+    derive_clearness: true
+    clearness_result: "aswdir_s_pct"
+    clearness_turbidity: 3.0   # Linke T_L: 2.5=czyste/zima, 3.0=typowe, 3.5=letni/wilgotny
+    thresholds: []
+
+  aswdir_s_hourly:
+    # Godzinowy strumień bezpośredniego promieniowania słonecznego [W/m²]
+    derived: true
+    thresholds:
+      - {value: 400, label: mod400}      # P(SWdir > 400 W/m²) – umiarkowane
+      - {value: 700, label: high700}     # P(SWdir > 700 W/m²) – duże
+
+  aswdir_s_pct:
+    # Indeks klarowności: aswdir_s_hourly / ETR_poziome × 100 [%]
+    # ETR obliczane astronomicznie z lat/lon i czasu UTC
+    derived: true
+    thresholds:
+      - {value:  25, label: low25}       # P(kb > 25%) – słabe nasłonecznienie
+      - {value:  50, label: med50}       # P(kb > 50%) – umiarkowane
+      - {value:  75, label: high75}      # P(kb > 75%) – czyste niebo
+
+  vmax_10m:
+    # Maksymalna prędkość wiatru 10 m (porywy) [m/s]
+    grib_shortname: "max_i10fg" # eccodes zwraca max_i10fg zamiast vmax_10m
+    thresholds:
+      - {value: 10.0, label: bft6}       # P(Wmax > 10 m/s) – Bft 6, silny wiatr
+      - {value: 15.0, label: bft7}       # P(Wmax > 15 m/s) – Bft 7, bardzo silny
+      - {value: 20.0, label: bft8}       # P(Wmax > 20 m/s) – Bft 8, burzowy wiatr
+      - {value: 25.0, label: bft9}       # P(Wmax > 25 m/s) – Bft 9, silny burzowy
+
+  thunder_prob:
+    # Wskaźnik burzy: P(tp_hourly > 0.1 mm/h AND CAPE > 250 J/kg) – obliczany na poziomie członka
+    derived: true
+    storm_source:
+      precip_sn: "tp_hourly"
+      cape_sn: "cape_ml"
+      precip_thr: 0.05
+      cape_thr: 250.0
+    thresholds: []

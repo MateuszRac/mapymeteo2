@@ -1,0 +1,57 @@
+# ── Sekrety ───────────────────────────────────────────────
+.env
+*.env
+html/config.php          # dane logowania do bazy (host, user, pass, dbname)
+
+# ── Lokalne narzędzia ─────────────────────────────────────
+.claude/
+
+# ── Dane surowe (duże pliki binarne) ──────────────────────
+data/
+*.grib2
+*.grib
+*.bz2
+
+# ── Bazy SQLite (generowane przez pipeline) ───────────────
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Python ────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+.uv/
+
+# ── Jupyter ───────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# ── Siatka ICON (duże pliki NC – pobierane osobno) ────────
+tests/icon_grid*.nc
+tests/*.nc
+
+# ── Outputy testowe (wygenerowane obrazy PNG) ─────────────
+tests/*.png
+
+# ── Lock files (generowane przez uv/pip) ─────────────────
+uv.lock
+*.lock
+
+# ── IDE / OS ──────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
